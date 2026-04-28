@@ -1,0 +1,55 @@
+name: Daily Report Auto Run
+
+on:
+  schedule:
+    # 每天 UTC 时间 01:00 执行（北京时间 09:00）
+    - cron: '0 1 * * *'
+  # 允许手动触发（用于测试）
+  workflow_dispatch:
+
+jobs:
+  run-daily-report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Daily Report
+        run: |
+          echo "触发每日日报生成任务..."
+          echo "执行时间: $(date)"
+
+          # 从 GitHub Secrets 中读取配置
+          SERVICE_URL="${{ secrets.SERVICE_URL }}"
+          BEARER_TOKEN="${{ secrets.BEARER_TOKEN }}"
+
+          if [ -z "$SERVICE_URL" ]; then
+            echo "错误：请在 GitHub Secrets 中设置 SERVICE_URL"
+            exit 1
+          fi
+
+          if [ -z "$BEARER_TOKEN" ]; then
+            echo "错误：请在 GitHub Secrets 中设置 BEARER_TOKEN"
+            exit 1
+          fi
+
+          echo "正在调用服务接口: $SERVICE_URL/scheduler/run_now"
+
+          # 调用服务接口（添加 Bearer Token 认证）
+          RESPONSE=$(curl -X POST "$SERVICE_URL/scheduler/run_now" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $BEARER_TOKEN" \
+            -w "\nHTTP_CODE:%{http_code}" \
+            -s)
+
+          # 提取HTTP状态码
+          HTTP_CODE=$(echo "$RESPONSE" | grep "HTTP_CODE:" | cut -d':' -f2)
+          BODY=$(echo "$RESPONSE" | sed '/HTTP_CODE:/d')
+
+          echo "HTTP 状态码: $HTTP_CODE"
+          echo "响应内容: $BODY"
+
+          # 检查是否成功
+          if [ "$HTTP_CODE" = "200" ]; then
+            echo "✅ 日报生成任务触发成功！"
+          else
+            echo "❌ 日报生成任务触发失败！HTTP状态码: $HTTP_CODE"
+            exit 1
+          fi
